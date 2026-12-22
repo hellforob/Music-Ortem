@@ -397,11 +397,16 @@ class MusicService : MediaBrowserServiceCompat(),
         notifyChange(QUEUE_CHANGED)
     }
 
+    private var lastBackClickTime: Long = 0
+
     fun back(force: Boolean) {
-        if (songProgressMillis > 2000) {
-            seek(0)
-        } else {
+        val currentTime = System.currentTimeMillis()
+        if (currentTime - lastBackClickTime < 1000) {
+            lastBackClickTime = 0
             playPreviousSong(force)
+        } else {
+            lastBackClickTime = currentTime
+            seek(0)
         }
     }
 

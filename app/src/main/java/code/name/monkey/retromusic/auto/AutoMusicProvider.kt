@@ -122,12 +122,29 @@ class AutoMusicProvider(
                     }
             AutoMediaIDHelper.MEDIA_ID_MUSICS_BY_FOLDER -> {
                 val rootDir = FileUtil.safeGetCanonicalFile(PreferenceUtil.startDirectory)
+                mediaItems.add(
+                    AutoMediaItem.with(mContext)
+                        .asPlayable()
+                        .path("PLAY_ALL_FOLDER_" + rootDir.absolutePath)
+                        .icon(R.drawable.ic_play_arrow)
+                        .title("Play all")
+                        .build()
+                )
                 addFolderChildren(rootDir, mediaItems)
             }
             else -> {
                 if (mediaId != null && mediaId.startsWith(AutoMediaIDHelper.MEDIA_ID_MUSICS_BY_FOLDER)) {
                     val folderPath = mediaId.removePrefix(AutoMediaIDHelper.MEDIA_ID_MUSICS_BY_FOLDER + "_")
-                    addFolderChildren(File(folderPath), mediaItems)
+                    val dir = File(folderPath)
+                    mediaItems.add(
+                        AutoMediaItem.with(mContext)
+                            .asPlayable()
+                            .path("PLAY_ALL_FOLDER_" + dir.absolutePath)
+                            .icon(R.drawable.ic_play_arrow)
+                            .title("Play all")
+                            .build()
+                    )
+                    addFolderChildren(dir, mediaItems)
                 } else {
                     getPlaylistChildren(mediaId, mediaItems)
                 }

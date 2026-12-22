@@ -56,6 +56,21 @@ class MediaSessionCallback(
 
     override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
         super.onPlayFromMediaId(mediaId, extras)
+        if (mediaId != null && mediaId.startsWith("PLAY_ALL_FOLDER_")) {
+            val folderPath = mediaId.removePrefix("PLAY_ALL_FOLDER_")
+            val directory = File(folderPath)
+            if (directory.exists() && directory.isDirectory) {
+                val allAudioFiles = getAudioFilesRecursively(directory)
+                if (allAudioFiles.isNotEmpty()) {
+                    val folderSongs = FileUtil.matchFilesWithMediaStore(musicService, allAudioFiles)
+                    if (folderSongs.isNotEmpty()) {
+                        musicService.openQueue(ArrayList(folderSongs), 0, true)
+                        musicService.play()
+                    }
+                }
+            }
+            return
+        }
         val musicId = AutoMediaIDHelper.extractMusicID(mediaId!!)
         logD("Music Id $musicId")
         val itemId = musicId?.toLong() ?: -1
@@ -248,5 +263,25 @@ class MediaSessionCallback(
 
     private fun openQueue(songs: ArrayList<Song>, index: Int, startPlaying: Boolean = true) {
         MusicPlayerRemote.openQueue(songs, index, startPlaying)
+    }
+
+    private fun getAudioFilesRecursively(directory: File): List<File> {
+        val result = ArrayList<File>()
+        val files = FileUtil.listFiles(directory, FoldersFragment.AUDIO_FILE_FILTER)
+        files.sortWith { lhs, rhs ->
+            when {
+                lhs.isDirectory && !rhs.isDirectory -> -1
+                !lhs.isDirectory && rhs.isDirectory -> 1
+                else -> lhs.name.compareTo(rhs.name, ignoreCase = true)
+            }
+        }
+        for (file in files) {
+            if (file.isDirectory) {
+                result.addAll(getAudioFilesRecursively(file))
+            } else {
+                result.add(file)
+            }
+        }
+        return result
     }
 }
