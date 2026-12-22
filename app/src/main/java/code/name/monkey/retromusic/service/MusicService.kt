@@ -97,7 +97,8 @@ import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.Dispatchers.Main
 import org.koin.java.KoinJavaComponent.get
 import java.util.*
-
+import androidx.car.app.connection.CarConnection
+import androidx.lifecycle.Observer
 
 /**
  * @author Karim Abou Zeid (kabouzeid), Andrew Neal. Modified by Prathamesh More
@@ -317,9 +318,23 @@ class MusicService : MediaBrowserServiceCompat(),
         mPackageValidator = PackageValidator(this, R.xml.allowed_media_browser_callers)
         mMusicProvider.setMusicService(this)
         storage = PersistentStorage.getInstance(this)
+        CarConnection(this).type.observeForever(carConnectionObserver)
     }
 
+    private var wasConnectedToCar = false
+    private val carConnectionObserver = Observer<Int> { connectionState ->
+        val isConnected = connectionState != CarConnection.CONNECTION_TYPE_NOT_CONNECTED
+        if (isConnected) {
+            wasConnectedToCar = true
+        } else if (wasConnectedToCar) {
+            wasConnectedToCar = false
+            pendingQuit = false
+            quit()
+        }
+}
+
     override fun onDestroy() {
+        CarConnection(this).type.removeObserver(carConnectionObserver)
         unregisterReceiver(widgetIntentReceiver)
         unregisterReceiver(updateFavoriteReceiver)
         unregisterReceiver(lockScreenReceiver)
@@ -743,6 +758,11 @@ class MusicService : MediaBrowserServiceCompat(),
     }
 
     override fun onUnbind(intent: Intent): Boolean {
+        if ("android.media.browse.MediaBrowserService" == intent.action) {
+            pendingQuit = false
+            quit()
+            return true
+        }
         if (!isPlaying) {
             stopSelf()
         }
