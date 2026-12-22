@@ -25,6 +25,10 @@ import code.name.monkey.retromusic.service.MusicService
 import code.name.monkey.retromusic.util.MusicUtil
 import code.name.monkey.retromusic.util.PreferenceUtil
 import java.lang.ref.WeakReference
+import code.name.monkey.retromusic.fragments.folder.FoldersFragment
+import code.name.monkey.retromusic.util.FileUtil
+import java.io.File
+import java.io.FileFilter
 
 
 /**
@@ -116,8 +120,17 @@ class AutoMusicProvider(
                             )
                         }
                     }
+            AutoMediaIDHelper.MEDIA_ID_MUSICS_BY_FOLDER -> {
+                val rootDir = FileUtil.safeGetCanonicalFile(PreferenceUtil.startDirectory)
+                addFolderChildren(rootDir, mediaItems)
+            }
             else -> {
-                getPlaylistChildren(mediaId, mediaItems)
+                if (mediaId != null && mediaId.startsWith(AutoMediaIDHelper.MEDIA_ID_MUSICS_BY_FOLDER)) {
+                    val folderPath = mediaId.removePrefix(AutoMediaIDHelper.MEDIA_ID_MUSICS_BY_FOLDER + "_")
+                    addFolderChildren(File(folderPath), mediaItems)
+                } else {
+                    getPlaylistChildren(mediaId, mediaItems)
+                }
             }
         }
         return mediaItems
@@ -201,6 +214,16 @@ class AutoMusicProvider(
                                 .title(resources.getString(R.string.playlists)).build()
                         )
                     }
+                    CategoryInfo.Category.Folder -> {
+                        mediaItems.add(
+                            AutoMediaItem.with(mContext)
+                                .asBrowsable()
+                                .path(AutoMediaIDHelper.MEDIA_ID_MUSICS_BY_FOLDER)
+                                .icon(R.drawable.ic_folder)
+                                .title(resources.getString(R.string.folders)).build()
+                        )
+                    }
+
                     else -> {
                     }
                 }
@@ -280,4 +303,37 @@ class AutoMusicProvider(
             .icon(MusicUtil.getMediaStoreAlbumCoverUri(song.albumId))
             .build()
     }
+    private fun addFolderChildren(
+        directory: File,
+        mediaItems: MutableList<MediaBrowserCompat.MediaItem>
+    ) {
+        if (!directory.exists() || !directory.isDirectory) return
+        val files = FileUtil.listFiles(directory, FoldersFragment.AUDIO_FILE_FILTER)
+        files.sortWith { lhs, rhs ->
+            when {
+                lhs.isDirectory && !rhs.isDirectory -> -1
+                !lhs.isDirectory && rhs.isDirectory -> 1
+                else -> lhs.name.compareTo(rhs.name, ignoreCase = true)
+            }
+        }
+        val currentFolderMediaId = "${AutoMediaIDHelper.MEDIA_ID_MUSICS_BY_FOLDER}_${directory.canonicalPath}"
+        for (file in files) {
+            if (file.isDirectory) {
+                mediaItems.add(
+                    AutoMediaItem.with(mContext)
+                        .asBrowsable()
+                        .path("${AutoMediaIDHelper.MEDIA_ID_MUSICS_BY_FOLDER}_${file.canonicalPath}")
+                        .icon(R.drawable.ic_folder)
+                        .title(file.name)
+                        .build()
+                )
+            } else {
+                val matchedSongs = FileUtil.matchFilesWithMediaStore(mContext, listOf(file))
+                if (matchedSongs.isNotEmpty()) {
+                    mediaItems.add(getPlayableSong(currentFolderMediaId, matchedSongs.first()))
+                }
+            }
+        }
+    }
+
 }

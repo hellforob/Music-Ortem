@@ -34,6 +34,10 @@ import code.name.monkey.retromusic.util.logD
 import code.name.monkey.retromusic.util.logE
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import code.name.monkey.retromusic.fragments.folder.FoldersFragment
+import code.name.monkey.retromusic.util.FileUtil
+import java.io.File
+import java.io.FileFilter
 
 /**
  * Created by hemanths on 2019-08-01.
@@ -62,36 +66,42 @@ class MediaSessionCallback(
                 songs.addAll(album.songs)
                 musicService.openQueue(songs, 0, true)
             }
+
             AutoMediaIDHelper.MEDIA_ID_MUSICS_BY_ARTIST -> {
                 val artist: Artist = artistRepository.artist(itemId)
                 songs.addAll(artist.songs)
                 musicService.openQueue(songs, 0, true)
             }
+
             AutoMediaIDHelper.MEDIA_ID_MUSICS_BY_ALBUM_ARTIST -> {
                 val artist: Artist =
                     artistRepository.albumArtist(albumRepository.album(itemId).albumArtist!!)
                 songs.addAll(artist.songs)
                 musicService.openQueue(songs, 0, true)
             }
+
             AutoMediaIDHelper.MEDIA_ID_MUSICS_BY_PLAYLIST -> {
                 val playlist: Playlist = playlistRepository.playlist(itemId)
                 songs.addAll(playlist.getSongs())
                 musicService.openQueue(songs, 0, true)
             }
+
             AutoMediaIDHelper.MEDIA_ID_MUSICS_BY_GENRE -> {
                 songs.addAll(genreRepository.songs(itemId))
                 musicService.openQueue(songs, 0, true)
             }
+
             AutoMediaIDHelper.MEDIA_ID_MUSICS_BY_SHUFFLE -> {
                 val allSongs: ArrayList<Song> = songRepository.songs() as ArrayList<Song>
                 makeShuffleList(allSongs, -1)
                 musicService.openQueue(allSongs, 0, true)
             }
+
             AutoMediaIDHelper.MEDIA_ID_MUSICS_BY_HISTORY,
             AutoMediaIDHelper.MEDIA_ID_MUSICS_BY_SUGGESTIONS,
             AutoMediaIDHelper.MEDIA_ID_MUSICS_BY_TOP_TRACKS,
             AutoMediaIDHelper.MEDIA_ID_MUSICS_BY_QUEUE,
-            -> {
+                -> {
                 val tracks: List<Song> = when (category) {
                     AutoMediaIDHelper.MEDIA_ID_MUSICS_BY_HISTORY -> topPlayedRepository.recentlyPlayedTracks()
                     AutoMediaIDHelper.MEDIA_ID_MUSICS_BY_SUGGESTIONS -> topPlayedRepository.recentlyPlayedTracks()
@@ -104,6 +114,31 @@ class MediaSessionCallback(
                     songIndex = 0
                 }
                 musicService.openQueue(songs, songIndex, true)
+            }
+
+            else -> {
+                if (category.startsWith(AutoMediaIDHelper.MEDIA_ID_MUSICS_BY_FOLDER)) {
+                    val folderPath =
+                        category.removePrefix(AutoMediaIDHelper.MEDIA_ID_MUSICS_BY_FOLDER + "_")
+                    val directory = File(folderPath)
+                    if (directory.exists() && directory.isDirectory) {
+                        val audioOnlyFilter = FileFilter { pathname ->
+                            !pathname.isDirectory && FoldersFragment.AUDIO_FILE_FILTER.accept(
+                                pathname
+                            )
+                        }
+                        val audioFiles = FileUtil.listFiles(directory, audioOnlyFilter)
+                        audioFiles.sortWith { lhs, rhs ->
+                            lhs.name.compareTo(rhs.name, ignoreCase = true)
+                        }
+                        val folderSongs =
+                            FileUtil.matchFilesWithMediaStore(musicService, audioFiles)
+                        songs.addAll(folderSongs)
+                        var songIndex = MusicUtil.indexOfSongInList(folderSongs, itemId)
+                        if (songIndex == -1) songIndex = 0
+                        musicService.openQueue(songs, songIndex, true)
+                    }
+                }
             }
         }
         musicService.play()

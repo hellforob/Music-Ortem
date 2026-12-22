@@ -9,7 +9,7 @@ android {
     namespace "code.name.monkey.retromusic"
 
     defaultConfig {
-        minSdk 21
+        minSdk 23
         targetSdk 33
 
         vectorDrawables.useSupportLibrary = true
@@ -129,4 +129,5 @@ dependencies {
     implementation 'me.zhanghai.android.fastscroll:library:1.2.0'
     implementation 'cat.ereza:customactivityoncrash:2.4.0'
     implementation 'me.tankery.lib:circularSeekBar:1.4.2'
+    implementation "androidx.car.app:app:1.2.0"
 }
