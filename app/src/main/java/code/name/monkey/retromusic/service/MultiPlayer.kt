@@ -15,261 +15,210 @@ package code.name.monkey.retromusic.service
 
 import android.content.Context
 import android.media.MediaPlayer
-import android.os.PowerManager
-import android.util.Log
+import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.core.net.toUri
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import code.name.monkey.retromusic.R
 import code.name.monkey.retromusic.extensions.showToast
 import code.name.monkey.retromusic.extensions.uri
 import code.name.monkey.retromusic.model.Song
 import code.name.monkey.retromusic.service.playback.Playback.PlaybackCallbacks
-import code.name.monkey.retromusic.util.PreferenceUtil.isGapLessPlayback
+import code.name.monkey.retromusic.util.PreferenceUtil.playbackPitch
+import code.name.monkey.retromusic.util.PreferenceUtil.playbackSpeed
 import code.name.monkey.retromusic.util.logE
 
-/**
- * @author Andrew Neal, Karim Abou Zeid (kabouzeid)
- */
+@OptIn(UnstableApi::class)
 class MultiPlayer(context: Context) : LocalPlayback(context) {
-    private var mCurrentMediaPlayer = MediaPlayer()
-    private var mNextMediaPlayer: MediaPlayer? = null
+
+    private var exoPlayer: ExoPlayer
+    private var pendingCompletion: ((Boolean) -> Unit)? = null
     override var callbacks: PlaybackCallbacks? = null
 
-    /**
-     * @return True if the player is ready to go, false otherwise
-     */
     override var isInitialized = false
         private set
 
     init {
-        mCurrentMediaPlayer.setWakeMode(context, PowerManager.PARTIAL_WAKE_LOCK)
+        val renderersFactory = object : DefaultRenderersFactory(context) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean,
+                enableOffload: Boolean
+            ): AudioSink {
+                return DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(true)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .build()
+            }
+        }
+
+        val audioAttributes = AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .build()
+
+        exoPlayer = ExoPlayer.Builder(context, renderersFactory)
+            .setAudioAttributes(audioAttributes, false)
+            .setWakeMode(C.WAKE_MODE_LOCAL)
+            .build()
+
+        exoPlayer.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                when (playbackState) {
+                    Player.STATE_READY -> {
+                        if (!isInitialized) {
+                            isInitialized = true
+                            pendingCompletion?.invoke(true)
+                            pendingCompletion = null
+                        }
+                    }
+                    Player.STATE_ENDED -> {
+                        callbacks?.onTrackEnded()
+                    }
+                }
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                    callbacks?.onTrackWentToNext()
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                isInitialized = false
+                pendingCompletion?.invoke(false)
+                pendingCompletion = null
+                context.showToast(R.string.unplayable_file)
+                logE("ExoPlayer error: ${error.message}")
+            }
+        })
     }
 
-    /**
-     * @param song The song object you want to play
-     * @return True if the `player` has been prepared and is ready to play, false otherwise
-     */
     override fun setDataSource(
         song: Song,
         force: Boolean,
         completion: (success: Boolean) -> Unit,
     ) {
         isInitialized = false
-        setDataSourceImpl(mCurrentMediaPlayer, song.uri.toString()) { success ->
-            isInitialized = success
-            if (isInitialized) {
-                setNextDataSource(null)
-            }
-            completion(isInitialized)
-        }
-    }
-
-    /**
-     * Set the MediaPlayer to start when this MediaPlayer finishes playback.
-     *
-     * @param path The path of the file, or the http/rtsp URL of the stream you want to play
-     */
-    override fun setNextDataSource(path: String?) {
+        pendingCompletion = completion
         try {
-            mCurrentMediaPlayer.setNextMediaPlayer(null)
-        } catch (e: IllegalArgumentException) {
-            Log.i(TAG, "Next media player is current one, continuing")
-        } catch (e: IllegalStateException) {
-            Log.e(TAG, "Media player not initialized!")
-            return
-        }
-        if (mNextMediaPlayer != null) {
-            mNextMediaPlayer?.release()
-            mNextMediaPlayer = null
-        }
-        if (path == null) {
-            return
-        }
-        if (isGapLessPlayback) {
-            mNextMediaPlayer = MediaPlayer()
-            mNextMediaPlayer?.setWakeMode(context, PowerManager.PARTIAL_WAKE_LOCK)
-            mNextMediaPlayer?.audioSessionId = audioSessionId
-            setDataSourceImpl(mNextMediaPlayer!!, path) { success ->
-                if (success) {
-                    try {
-                        mCurrentMediaPlayer.setNextMediaPlayer(mNextMediaPlayer)
-                    } catch (e: IllegalArgumentException) {
-                        Log.e(TAG, "setNextDataSource: setNextMediaPlayer()", e)
-                        if (mNextMediaPlayer != null) {
-                            mNextMediaPlayer?.release()
-                            mNextMediaPlayer = null
-                        }
-                    } catch (e: IllegalStateException) {
-                        Log.e(TAG, "setNextDataSource: setNextMediaPlayer()", e)
-                        if (mNextMediaPlayer != null) {
-                            mNextMediaPlayer?.release()
-                            mNextMediaPlayer = null
-                        }
-                    }
-                } else {
-                    if (mNextMediaPlayer != null) {
-                        mNextMediaPlayer?.release()
-                        mNextMediaPlayer = null
-                    }
-                }
-            }
+            exoPlayer.stop()
+            exoPlayer.clearMediaItems()
+            exoPlayer.playbackParameters = PlaybackParameters(playbackSpeed, playbackPitch)
+            exoPlayer.setMediaItem(MediaItem.fromUri(song.uri))
+            exoPlayer.prepare()
+        } catch (e: Exception) {
+            isInitialized = false
+            pendingCompletion = null
+            completion(false)
+            e.printStackTrace()
         }
     }
 
-    /**
-     * Starts or resumes playback.
-     */
+    override fun setNextDataSource(path: String?) {
+        while (exoPlayer.mediaItemCount > 1) {
+            exoPlayer.removeMediaItem(1)
+        }
+        if (path != null) {
+            val nextUri = if (path.startsWith("content://")) path.toUri() else Uri.parse(path)
+            exoPlayer.addMediaItem(MediaItem.fromUri(nextUri))
+        }
+    }
+
     override fun start(): Boolean {
         super.start()
         return try {
-            mCurrentMediaPlayer.start()
+            exoPlayer.play()
             true
-        } catch (e: IllegalStateException) {
+        } catch (e: Exception) {
             false
         }
     }
 
-    /**
-     * Resets the MediaPlayer to its uninitialized state.
-     */
     override fun stop() {
         super.stop()
-        mCurrentMediaPlayer.reset()
+        exoPlayer.stop()
         isInitialized = false
     }
 
-    /**
-     * Releases resources associated with this MediaPlayer object.
-     */
     override fun release() {
         stop()
-        mCurrentMediaPlayer.release()
-        mNextMediaPlayer?.release()
+        exoPlayer.release()
     }
 
-    /**
-     * Pauses playback. Call start() to resume.
-     */
     override fun pause(): Boolean {
         super.pause()
         return try {
-            mCurrentMediaPlayer.pause()
+            exoPlayer.pause()
             true
-        } catch (e: IllegalStateException) {
+        } catch (e: Exception) {
             false
         }
     }
 
-    /**
-     * Checks whether the MultiPlayer is playing.
-     */
     override val isPlaying: Boolean
-        get() = isInitialized && mCurrentMediaPlayer.isPlaying
+        get() = isInitialized && exoPlayer.isPlaying
 
-    /**
-     * Gets the duration of the file.
-     *
-     * @return The duration in milliseconds
-     */
     override fun duration(): Int {
-        return if (!this.isInitialized) {
-            -1
-        } else try {
-            mCurrentMediaPlayer.duration
-        } catch (e: IllegalStateException) {
-            -1
-        }
+        if (!isInitialized) return -1
+        val dur = exoPlayer.duration
+        return if (dur == C.TIME_UNSET) -1 else dur.toInt()
     }
 
-    /**
-     * Gets the current playback position.
-     *
-     * @return The current position in milliseconds
-     */
     override fun position(): Int {
-        return if (!this.isInitialized) {
-            -1
-        } else try {
-            mCurrentMediaPlayer.currentPosition
-        } catch (e: IllegalStateException) {
-            -1
-        }
+        if (!isInitialized) return -1
+        return exoPlayer.currentPosition.toInt()
     }
 
-    /**
-     * Gets the current playback position.
-     *
-     * @param whereto The offset in milliseconds from the start to seek to
-     * @return The offset in milliseconds from the start to seek to
-     */
     override fun seek(whereto: Int, force: Boolean): Int {
         return try {
-            mCurrentMediaPlayer.seekTo(whereto)
+            exoPlayer.seekTo(whereto.toLong())
             whereto
-        } catch (e: IllegalStateException) {
+        } catch (e: Exception) {
             -1
         }
     }
 
     override fun setVolume(vol: Float): Boolean {
         return try {
-            mCurrentMediaPlayer.setVolume(vol, vol)
+            exoPlayer.volume = vol
             true
-        } catch (e: IllegalStateException) {
+        } catch (e: Exception) {
             false
         }
     }
 
-    /**
-     * Sets the audio session ID.
-     *
-     * @param sessionId The audio session ID
-     */
     override fun setAudioSessionId(sessionId: Int): Boolean {
         return try {
-            mCurrentMediaPlayer.audioSessionId = sessionId
+            exoPlayer.audioSessionId = sessionId
             true
-        } catch (e: IllegalArgumentException) {
-            false
-        } catch (e: IllegalStateException) {
+        } catch (e: Exception) {
             false
         }
     }
 
-    /**
-     * Returns the audio session ID.
-     *
-     * @return The current audio session ID.
-     */
     override val audioSessionId: Int
-        get() = mCurrentMediaPlayer.audioSessionId
+        get() = exoPlayer.audioSessionId
 
-    override fun onError(mp: MediaPlayer, what: Int, extra: Int): Boolean {
-        isInitialized = false
-        mCurrentMediaPlayer.release()
-        mCurrentMediaPlayer = MediaPlayer()
-        mCurrentMediaPlayer.setWakeMode(context, PowerManager.PARTIAL_WAKE_LOCK)
-        context.showToast(R.string.unplayable_file)
-        logE(what.toString() + extra)
-        return false
-    }
+    override fun onError(mp: MediaPlayer, what: Int, extra: Int): Boolean = false
 
-    override fun onCompletion(mp: MediaPlayer) {
-        if (mp == mCurrentMediaPlayer && mNextMediaPlayer != null) {
-            isInitialized = false
-            mCurrentMediaPlayer.release()
-            mCurrentMediaPlayer = mNextMediaPlayer!!
-            isInitialized = true
-            mNextMediaPlayer = null
-            callbacks?.onTrackWentToNext()
-        } else {
-            callbacks?.onTrackEnded()
-        }
-    }
+    override fun onCompletion(mp: MediaPlayer) {}
 
     override fun setCrossFadeDuration(duration: Int) {}
 
     override fun setPlaybackSpeedPitch(speed: Float, pitch: Float) {
-        mCurrentMediaPlayer.setPlaybackSpeedPitch(speed, pitch)
-        mNextMediaPlayer?.setPlaybackSpeedPitch(speed, pitch)
+        exoPlayer.playbackParameters = PlaybackParameters(speed, pitch)
     }
 
     companion object {
