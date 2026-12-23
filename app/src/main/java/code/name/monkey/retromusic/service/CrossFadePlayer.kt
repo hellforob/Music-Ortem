@@ -5,6 +5,8 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.view.animation.LinearInterpolator
 import androidx.annotation.OptIn
 import androidx.core.animation.doOnEnd
@@ -30,20 +32,22 @@ import code.name.monkey.retromusic.util.PreferenceUtil
 import code.name.monkey.retromusic.util.PreferenceUtil.playbackPitch
 import code.name.monkey.retromusic.util.PreferenceUtil.playbackSpeed
 import code.name.monkey.retromusic.util.logE
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 
 @OptIn(UnstableApi::class)
 class CrossFadePlayer(context: Context) : LocalPlayback(context) {
 
     private var currentPlayer: CurrentPlayer = CurrentPlayer.NOT_SET
-    private var player1: ExoPlayer
-    private var player2: ExoPlayer
+    private lateinit var player1: ExoPlayer
+    private lateinit var player2: ExoPlayer
     private var durationListener = DurationListener()
     private var mIsInitialized = false
     private var hasDataSource: Boolean = false
@@ -52,14 +56,25 @@ class CrossFadePlayer(context: Context) : LocalPlayback(context) {
     override var callbacks: PlaybackCallbacks? = null
     private var crossFadeDuration = PreferenceUtil.crossFadeDuration
     var isCrossFading = false
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private var pendingCompletion1: ((Boolean) -> Unit)? = null
     private var pendingCompletion2: ((Boolean) -> Unit)? = null
 
     init {
-        player1 = buildFloatExoPlayer(isFirst = true)
-        player2 = buildFloatExoPlayer(isFirst = false)
-        currentPlayer = CurrentPlayer.PLAYER_ONE
+        runOnMain {
+            player1 = buildFloatExoPlayer(isFirst = true)
+            player2 = buildFloatExoPlayer(isFirst = false)
+            currentPlayer = CurrentPlayer.PLAYER_ONE
+        }
+    }
+
+    private fun <T> runOnMain(block: () -> T): T {
+        return if (Looper.myLooper() == Looper.getMainLooper()) {
+            block()
+        } else {
+            runBlocking(Dispatchers.Main) { block() }
+        }
     }
 
     private fun buildFloatExoPlayer(isFirst: Boolean): ExoPlayer {
@@ -128,90 +143,108 @@ class CrossFadePlayer(context: Context) : LocalPlayback(context) {
         path: String,
         completion: (success: Boolean) -> Unit
     ) {
-        try {
-            if (player == player1) {
-                pendingCompletion1 = completion
-            } else {
-                pendingCompletion2 = completion
+        mainHandler.post {
+            try {
+                if (player == player1) {
+                    pendingCompletion1 = completion
+                } else {
+                    pendingCompletion2 = completion
+                }
+                val uri = when {
+                    path.startsWith("content://") -> path.toUri()
+                    path.startsWith("/") -> Uri.fromFile(File(path))
+                    else -> Uri.parse(path)
+                }
+                player.stop()
+                player.clearMediaItems()
+                player.volume = 1.0f
+                player.playbackParameters = PlaybackParameters(playbackSpeed, playbackPitch)
+                player.setMediaItem(MediaItem.fromUri(uri))
+                player.prepare()
+            } catch (e: Exception) {
+                e.printStackTrace()
+                completion(false)
             }
-            val uri = if (path.startsWith("content://")) path.toUri() else Uri.parse(path)
-            player.stop()
-            player.clearMediaItems()
-            player.volume = 1.0f
-            player.playbackParameters = PlaybackParameters(playbackSpeed, playbackPitch)
-            player.setMediaItem(MediaItem.fromUri(uri))
-            player.prepare()
-        } catch (e: Exception) {
-            e.printStackTrace()
-            completion(false)
         }
     }
 
     override fun start(): Boolean {
         super.start()
         durationListener.start()
-        resumeFade()
-        return try {
-            getCurrentPlayer()?.play()
-            if (isCrossFading) {
-                getNextPlayer()?.play()
+        return runOnMain {
+            resumeFade()
+            try {
+                getCurrentPlayer()?.play()
+                if (isCrossFading) {
+                    getNextPlayer()?.play()
+                }
+                true
+            } catch (e: Exception) {
+                e.printStackTrace()
+                false
             }
-            true
-        } catch (e: Exception) {
-            e.printStackTrace()
-            false
         }
     }
 
     override fun release() {
         stop()
-        cancelFade()
-        player1.release()
-        player2.release()
+        runOnMain {
+            cancelFade()
+            player1.release()
+            player2.release()
+        }
         durationListener.cancel()
     }
 
     override fun stop() {
         super.stop()
-        getCurrentPlayer()?.stop()
-        mIsInitialized = false
+        runOnMain {
+            getCurrentPlayer()?.stop()
+            mIsInitialized = false
+        }
     }
 
     override fun pause(): Boolean {
         super.pause()
         durationListener.stop()
-        pauseFade()
-        getCurrentPlayer()?.let {
-            if (it.isPlaying) it.pause()
+        return runOnMain {
+            pauseFade()
+            getCurrentPlayer()?.let {
+                if (it.isPlaying) it.pause()
+            }
+            getNextPlayer()?.let {
+                if (it.isPlaying) it.pause()
+            }
+            true
         }
-        getNextPlayer()?.let {
-            if (it.isPlaying) it.pause()
-        }
-        return true
     }
 
     override fun seek(whereto: Int, force: Boolean): Int {
-        if (force) {
-            endFade()
-        }
-        getNextPlayer()?.stop()
-        return try {
-            getCurrentPlayer()?.seekTo(whereto.toLong())
-            whereto
-        } catch (e: Exception) {
-            e.printStackTrace()
-            -1
+        return runOnMain {
+            if (force) {
+                endFade()
+            }
+            getNextPlayer()?.stop()
+            try {
+                getCurrentPlayer()?.seekTo(whereto.toLong())
+                whereto
+            } catch (e: Exception) {
+                e.printStackTrace()
+                -1
+            }
         }
     }
 
     override fun setVolume(vol: Float): Boolean {
-        cancelFade()
-        return try {
-            getCurrentPlayer()?.volume = vol
-            true
-        } catch (e: Exception) {
-            e.printStackTrace()
-            false
+        return runOnMain {
+            cancelFade()
+            try {
+                getCurrentPlayer()?.volume = vol
+                true
+            } catch (e: Exception) {
+                e.printStackTrace()
+                false
+            }
         }
     }
 
@@ -219,7 +252,7 @@ class CrossFadePlayer(context: Context) : LocalPlayback(context) {
         get() = mIsInitialized
 
     override val isPlaying: Boolean
-        get() = mIsInitialized && getCurrentPlayer()?.isPlaying == true
+        get() = mIsInitialized && runOnMain { getCurrentPlayer()?.isPlaying == true }
 
     override fun setDataSource(
         song: Song,
@@ -229,8 +262,9 @@ class CrossFadePlayer(context: Context) : LocalPlayback(context) {
         if (force) hasDataSource = false
         mIsInitialized = false
         if (!hasDataSource) {
+            val uriString = if (song.data.isNotEmpty()) Uri.fromFile(File(song.data)).toString() else song.uri.toString()
             getCurrentPlayer()?.let {
-                setExoDataSourceImpl(it, song.uri.toString()) { success ->
+                setExoDataSourceImpl(it, uriString) { success ->
                     mIsInitialized = success
                     completion(success)
                 }
@@ -247,27 +281,31 @@ class CrossFadePlayer(context: Context) : LocalPlayback(context) {
     }
 
     override fun setAudioSessionId(sessionId: Int): Boolean {
-        return try {
-            getCurrentPlayer()?.audioSessionId = sessionId
-            true
-        } catch (e: Exception) {
-            e.printStackTrace()
-            false
+        return runOnMain {
+            try {
+                getCurrentPlayer()?.audioSessionId = sessionId
+                true
+            } catch (e: Exception) {
+                e.printStackTrace()
+                false
+            }
         }
     }
 
     override val audioSessionId: Int
-        get() = getCurrentPlayer()?.audioSessionId ?: 0
+        get() = runOnMain { getCurrentPlayer()?.audioSessionId ?: 0 }
 
     override fun duration(): Int {
         if (!mIsInitialized) return -1
-        val dur = getCurrentPlayer()?.duration ?: C.TIME_UNSET
-        return if (dur == C.TIME_UNSET) -1 else dur.toInt()
+        return runOnMain {
+            val dur = getCurrentPlayer()?.duration ?: C.TIME_UNSET
+            if (dur == C.TIME_UNSET) -1 else dur.toInt()
+        }
     }
 
     override fun position(): Int {
         if (!mIsInitialized) return -1
-        return getCurrentPlayer()?.currentPosition?.toInt() ?: -1
+        return runOnMain { getCurrentPlayer()?.currentPosition?.toInt() ?: -1 }
     }
 
     override fun onCompletion(mp: MediaPlayer?) {}
@@ -363,7 +401,8 @@ class CrossFadePlayer(context: Context) : LocalPlayback(context) {
                 val nextSong = MusicPlayerRemote.nextSong
                 if (nextSong != null && nextSong != Song.emptySong) {
                     nextDataSource = null
-                    setExoDataSourceImpl(player, nextSong.uri.toString()) { success ->
+                    val uriString = if (nextSong.data.isNotEmpty()) Uri.fromFile(File(nextSong.data)).toString() else nextSong.uri.toString()
+                    setExoDataSourceImpl(player, uriString) { success ->
                         if (success) switchPlayer()
                     }
                 } else if (!nextDataSource.isNullOrEmpty()) {
@@ -395,9 +434,11 @@ class CrossFadePlayer(context: Context) : LocalPlayback(context) {
     }
 
     override fun setPlaybackSpeedPitch(speed: Float, pitch: Float) {
-        getCurrentPlayer()?.playbackParameters = PlaybackParameters(speed, pitch)
-        if (getNextPlayer()?.isPlaying == true) {
-            getNextPlayer()?.playbackParameters = PlaybackParameters(speed, pitch)
+        runOnMain {
+            getCurrentPlayer()?.playbackParameters = PlaybackParameters(speed, pitch)
+            if (getNextPlayer()?.isPlaying == true) {
+                getNextPlayer()?.playbackParameters = PlaybackParameters(speed, pitch)
+            }
         }
     }
 
