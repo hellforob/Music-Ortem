@@ -6,6 +6,19 @@
     android:orientation="vertical">
 
     <code.name.monkey.retromusic.views.ListItemView
+        android:id="@+id/forkInfo"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        app:layout_constrainedWidth="true"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintHorizontal_bias="0"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:listItemIcon="@drawable/ic_info_outline"
+        app:listItemSummary="Personal enhanced fork of Metro featuring Media3 ExoPlayer (32-bit Float 00000005 AudioFlinger) 10-bands DynamicsProcessing equalizer anti-clipping audio tweaks on a 100% libre base. Shared as-is with no active support. Tap here to visit the original Metro repository. Tap here to view the Music Ortem repository."
+        app:listItemTitle="About Music Ortem (Fork)" />
+
+    <code.name.monkey.retromusic.views.ListItemView
         android:id="@+id/version"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
@@ -13,6 +26,7 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintHorizontal_bias="0"
         app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/forkInfo"
         app:listItemIcon="@drawable/ic_info_outline"
         app:listItemSummary="@string/pref_summary_open_source_licences"
         app:listItemTitle="@string/version" />
@@ -21,6 +35,7 @@
         android:id="@+id/changelog"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:visibility="gone"
         app:layout_constrainedWidth="true"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintHorizontal_bias="0"
@@ -60,6 +75,7 @@
         android:id="@+id/bugReportLink"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:visibility="gone"
         app:layout_constrainedWidth="true"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintHorizontal_bias="0"

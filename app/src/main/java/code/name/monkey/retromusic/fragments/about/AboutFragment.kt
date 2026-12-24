@@ -45,6 +45,11 @@ class AboutFragment : Fragment(R.layout.fragment_about), View.OnClickListener {
     }
 
     private fun setUpView() {
+        binding.aboutContent.cardRetroInfo.forkInfo.apply {
+            findViewById<android.widget.TextView>(R.id.title)?.textSize = 17f
+            findViewById<android.widget.TextView>(R.id.summary)?.textSize = 15f
+        }
+        binding.aboutContent.cardRetroInfo.forkInfo.setOnClickListener(this)
         binding.aboutContent.cardRetroInfo.appGithub.setOnClickListener(this)
         binding.aboutContent.cardRetroInfo.faqLink.setOnClickListener(this)
         binding.aboutContent.cardRetroInfo.appTranslation.setOnClickListener(this)
@@ -55,6 +60,7 @@ class AboutFragment : Fragment(R.layout.fragment_about), View.OnClickListener {
 
     override fun onClick(view: View) {
         when (view.id) {
+            R.id.forkInfo -> openUrl("https://github.com/hellforob/Music-Ortem")
             R.id.faqLink -> openUrl(Constants.FAQ_LINK)
             R.id.appGithub -> openUrl(Constants.GITHUB_PROJECT)
             R.id.appTranslation -> openUrl(Constants.TRANSLATE)
