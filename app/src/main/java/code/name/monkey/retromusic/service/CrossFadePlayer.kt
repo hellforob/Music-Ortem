@@ -84,23 +84,41 @@ class CrossFadePlayer(context: Context) : LocalPlayback(context) {
                 enableFloatOutput: Boolean,
                 enableAudioTrackPlaybackParams: Boolean,
                 enableOffload: Boolean
-            ): AudioSink {
+            ): AudioSink? {
                 return DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(true)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                    .setEnableAudioTrackPlaybackParams(false)
+                    .setAudioProcessorChain(object : androidx.media3.common.audio.AudioProcessorChain {
+                        private val processors = arrayOf<androidx.media3.common.audio.AudioProcessor>(
+                            SafeFloatAudioProcessor()
+                        )
+                        override fun getAudioProcessors() = processors
+                        override fun applyPlaybackParameters(playbackParameters: PlaybackParameters) = playbackParameters
+                        override fun applySkipSilenceEnabled(skipSilenceEnabled: Boolean) = false
+                        override fun getMediaDuration(playoutDuration: Long) = playoutDuration
+                        override fun getSkippedOutputFrameCount() = 0L
+                    })
                     .build()
             }
+        }.apply {
+            setEnableAudioFloatOutput(true)
+            setEnableAudioOffload(false)
         }
+
 
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
-            .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+            .setContentType(C.AUDIO_CONTENT_TYPE_UNKNOWN)
             .build()
 
         val exo = ExoPlayer.Builder(context, renderersFactory)
             .setAudioAttributes(audioAttributes, false)
+            .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            OrtemEqualizerManager.getInstance(context).attachToSession(exo.audioSessionId)
+        }
 
         exo.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -174,6 +192,11 @@ class CrossFadePlayer(context: Context) : LocalPlayback(context) {
         return runOnMain {
             resumeFade()
             try {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                    getCurrentPlayer()?.audioSessionId?.let { sessionId ->
+                        OrtemEqualizerManager.getInstance(context).attachToSession(sessionId)
+                    }
+                }
                 getCurrentPlayer()?.play()
                 if (isCrossFading) {
                     getNextPlayer()?.play()
@@ -185,6 +208,7 @@ class CrossFadePlayer(context: Context) : LocalPlayback(context) {
             }
         }
     }
+
 
     override fun release() {
         stop()
@@ -419,6 +443,9 @@ class CrossFadePlayer(context: Context) : LocalPlayback(context) {
         val next = getNextPlayer() ?: return
         val current = getCurrentPlayer() ?: return
         next.play()
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            OrtemEqualizerManager.getInstance(context).attachToSession(next.audioSessionId)
+        }
         crossFade(next, current)
         currentPlayer =
             if (currentPlayer == CurrentPlayer.PLAYER_ONE || currentPlayer == CurrentPlayer.NOT_SET) {

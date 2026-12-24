@@ -14,9 +14,9 @@ android {
 
         vectorDrawables.useSupportLibrary = true
 
-        applicationId 'io.github.muntashirakon.Music'
-        versionCode 10603
-        versionName '6.1.0'
+        applicationId 'com.hellforob.musicortem'
+        versionCode 1
+        versionName '1.0'
 
         multiDexEnabled true
     }

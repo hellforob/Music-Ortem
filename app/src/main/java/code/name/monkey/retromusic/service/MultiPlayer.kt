@@ -5,7 +5,7 @@
  *
  * This is free software: you can redistribute it and/or modify it under
  * the terms of the GNU General Public License as published by
- *  the Free Software Foundation either version 3 of the License, or (at your option) any later version.
+ * the Free Software Foundation either version 3 of the License, or (at your option) any later version.
  *
  * This software is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY;
  * without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
@@ -55,30 +55,47 @@ class MultiPlayer(context: Context) : LocalPlayback(context) {
         private set
 
     init {
-        runOnMain {
+        val initBlock = {
+            val audioAttributes = AudioAttributes.Builder()
+                .setUsage(C.USAGE_MEDIA)
+                .setContentType(C.AUDIO_CONTENT_TYPE_UNKNOWN)
+                .build()
+
             val renderersFactory = object : DefaultRenderersFactory(context) {
                 override fun buildAudioSink(
                     context: Context,
                     enableFloatOutput: Boolean,
                     enableAudioTrackPlaybackParams: Boolean,
                     enableOffload: Boolean
-                ): AudioSink {
+                ): AudioSink? {
                     return DefaultAudioSink.Builder(context)
                         .setEnableFloatOutput(true)
-                        .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                        .setEnableAudioTrackPlaybackParams(false)
+                        .setAudioProcessorChain(object : androidx.media3.common.audio.AudioProcessorChain {
+                            private val processors = arrayOf<androidx.media3.common.audio.AudioProcessor>(
+                                SafeFloatAudioProcessor()
+                            )
+                            override fun getAudioProcessors() = processors
+                            override fun applyPlaybackParameters(playbackParameters: PlaybackParameters) = playbackParameters
+                            override fun applySkipSilenceEnabled(skipSilenceEnabled: Boolean) = false
+                            override fun getMediaDuration(playoutDuration: Long) = playoutDuration
+                            override fun getSkippedOutputFrameCount() = 0L
+                        })
                         .build()
                 }
+            }.apply {
+                setEnableAudioFloatOutput(true)
+                setEnableAudioOffload(false)
             }
-
-            val audioAttributes = AudioAttributes.Builder()
-                .setUsage(C.USAGE_MEDIA)
-                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                .build()
 
             exoPlayer = ExoPlayer.Builder(context, renderersFactory)
                 .setAudioAttributes(audioAttributes, false)
+                .setHandleAudioBecomingNoisy(true)
                 .setWakeMode(C.WAKE_MODE_LOCAL)
                 .build()
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                OrtemEqualizerManager.getInstance(context).attachToSession(exoPlayer.audioSessionId)
+            }
 
             exoPlayer.addListener(object : Player.Listener {
                 override fun onPlaybackStateChanged(playbackState: Int) {
@@ -90,6 +107,7 @@ class MultiPlayer(context: Context) : LocalPlayback(context) {
                                 pendingCompletion = null
                             }
                         }
+
                         Player.STATE_ENDED -> {
                             callbacks?.onTrackEnded()
                         }
@@ -111,6 +129,12 @@ class MultiPlayer(context: Context) : LocalPlayback(context) {
                 }
             })
         }
+
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            initBlock()
+        } else {
+            runBlocking(Dispatchers.Main) { initBlock() }
+        }
     }
 
     private fun <T> runOnMain(block: () -> T): T {
@@ -130,6 +154,7 @@ class MultiPlayer(context: Context) : LocalPlayback(context) {
         pendingCompletion = completion
         mainHandler.post {
             try {
+                if (!::exoPlayer.isInitialized) return@post
                 exoPlayer.stop()
                 exoPlayer.clearMediaItems()
                 exoPlayer.playbackParameters = PlaybackParameters(playbackSpeed, playbackPitch)
@@ -147,6 +172,7 @@ class MultiPlayer(context: Context) : LocalPlayback(context) {
 
     override fun setNextDataSource(path: String?) {
         mainHandler.post {
+            if (!::exoPlayer.isInitialized) return@post
             while (exoPlayer.mediaItemCount > 1) {
                 exoPlayer.removeMediaItem(1)
             }
@@ -176,7 +202,9 @@ class MultiPlayer(context: Context) : LocalPlayback(context) {
     override fun stop() {
         super.stop()
         runOnMain {
-            exoPlayer.stop()
+            if (::exoPlayer.isInitialized) {
+                exoPlayer.stop()
+            }
             isInitialized = false
         }
     }
@@ -184,7 +212,9 @@ class MultiPlayer(context: Context) : LocalPlayback(context) {
     override fun release() {
         stop()
         runOnMain {
-            exoPlayer.release()
+            if (::exoPlayer.isInitialized) {
+                exoPlayer.release()
+            }
         }
     }
 
@@ -250,7 +280,9 @@ class MultiPlayer(context: Context) : LocalPlayback(context) {
     }
 
     override val audioSessionId: Int
-        get() = runOnMain { exoPlayer.audioSessionId }
+        get() = runOnMain {
+            if (::exoPlayer.isInitialized) exoPlayer.audioSessionId else 0
+        }
 
     override fun onError(mp: MediaPlayer, what: Int, extra: Int): Boolean = false
 
@@ -269,3 +301,33 @@ class MultiPlayer(context: Context) : LocalPlayback(context) {
     }
 }
 
+@OptIn(UnstableApi::class)
+class SafeFloatAudioProcessor : androidx.media3.common.audio.BaseAudioProcessor() {
+    override fun onConfigure(
+        inputAudioFormat: androidx.media3.common.audio.AudioProcessor.AudioFormat
+    ): androidx.media3.common.audio.AudioProcessor.AudioFormat {
+        if (inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT) {
+            return androidx.media3.common.audio.AudioProcessor.AudioFormat.NOT_SET
+        }
+        if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT) {
+            return androidx.media3.common.audio.AudioProcessor.AudioFormat.NOT_SET
+        }
+        return androidx.media3.common.audio.AudioProcessor.AudioFormat(
+            inputAudioFormat.sampleRate,
+            inputAudioFormat.channelCount,
+            C.ENCODING_PCM_FLOAT
+        )
+    }
+
+    override fun queueInput(inputBuffer: java.nio.ByteBuffer) {
+        val remaining = inputBuffer.remaining()
+        val outputBuffer = replaceOutputBuffer(remaining * 2)
+        inputBuffer.order(java.nio.ByteOrder.nativeOrder())
+        outputBuffer.order(java.nio.ByteOrder.nativeOrder())
+        while (inputBuffer.remaining() >= 2) {
+            val sample16 = inputBuffer.short
+            outputBuffer.putFloat(sample16 / 32768.0f)
+        }
+        outputBuffer.flip()
+    }
+}

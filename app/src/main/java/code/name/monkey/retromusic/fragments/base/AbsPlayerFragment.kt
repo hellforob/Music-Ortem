@@ -61,6 +61,7 @@ import code.name.monkey.retromusic.interfaces.IPaletteColorHolder
 import code.name.monkey.retromusic.model.Song
 import code.name.monkey.retromusic.repository.RealRepository
 import code.name.monkey.retromusic.service.MusicService
+import code.name.monkey.retromusic.service.OrtemEqualizerDialog
 import code.name.monkey.retromusic.util.NavigationUtil
 import code.name.monkey.retromusic.util.PreferenceUtil
 import code.name.monkey.retromusic.util.RingtoneManager
@@ -195,7 +196,7 @@ abstract class AbsPlayerFragment(@LayoutRes layout: Int) : AbsMusicServiceFragme
             }
 
             R.id.action_equalizer -> {
-                NavigationUtil.openEqualizer(requireActivity())
+                OrtemEqualizerDialog().show(parentFragmentManager, "ORTEM_EQ")
                 return true
             }
 
