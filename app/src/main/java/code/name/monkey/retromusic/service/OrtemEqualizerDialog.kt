@@ -4,7 +4,6 @@ import android.app.Dialog
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
-import android.widget.Button
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -45,6 +44,47 @@ class OrtemEqualizerDialog : DialogFragment() {
             }
         }
         root.addView(switchEnable)
+
+        // Loudness Enhancer slider (0 mB to 1000 mB -> 0.0 dB to +10.0 dB)
+        val loudnessRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, (10 * density).toInt(), 0, (4 * density).toInt())
+        }
+
+        val loudnessLabel = TextView(ctx).apply {
+            text = "Loudness"
+            width = (68 * density).toInt()
+        }
+
+        val initialLoudnessMb = eqManager.loudnessGainMb
+        val loudnessValLabel = TextView(ctx).apply {
+            text = String.format(Locale.US, "+%.1f dB", initialLoudnessMb / 100f)
+            width = (68 * density).toInt()
+            gravity = Gravity.END
+        }
+
+        val loudnessSeekBar = SeekBar(ctx).apply {
+            max = 100 // 0 to 100 -> 0.0 dB to +10.0 dB (step 0.1 dB = 10 mB)
+            progress = initialLoudnessMb / 10
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser) {
+                        val gainMb = progress * 10
+                        eqManager.loudnessGainMb = gainMb
+                        loudnessValLabel.text = String.format(Locale.US, "+%.1f dB", gainMb / 100f)
+                    }
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
+        }
+
+        loudnessRow.addView(loudnessLabel)
+        loudnessRow.addView(loudnessSeekBar)
+        loudnessRow.addView(loudnessValLabel)
+        root.addView(loudnessRow)
 
         val seekBars = mutableListOf<SeekBar>()
         val valueLabels = mutableListOf<TextView>()
@@ -165,6 +205,8 @@ class OrtemEqualizerDialog : DialogFragment() {
                 setOnShowListener {
                     getButton(Dialog.BUTTON_NEUTRAL).setOnClickListener {
                         eqManager.resetAll()
+                        loudnessSeekBar.progress = 0
+                        loudnessValLabel.text = "+0.0 dB"
                         for (i in seekBars.indices) {
                             seekBars[i].progress = 150
                             valueLabels[i].text = "+0.0 dB"
@@ -174,3 +216,4 @@ class OrtemEqualizerDialog : DialogFragment() {
             }
     }
 }
+
