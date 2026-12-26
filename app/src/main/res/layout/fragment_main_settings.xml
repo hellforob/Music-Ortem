@@ -37,7 +37,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             app:settingListItemIcon="@drawable/ic_volume_up"
-            app:settingListItemIconColor="@color/md_deep_purple_A400"
+            app:settingListItemIconColor="@color/ortem_accent"
             app:settingListItemText="@string/audio_settings_summary"
             app:settingListItemTitle="@string/pref_header_audio" />
 

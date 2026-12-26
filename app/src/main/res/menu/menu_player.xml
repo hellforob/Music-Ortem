@@ -2,6 +2,13 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
+        android:id="@+id/action_ortem_equalizer"
+        android:icon="@drawable/ic_equalizer"
+        android:orderInCategory="0"
+        android:title="@string/equalizer"
+        app:showAsAction="always" />
+
+    <item
         android:id="@+id/action_sleep_timer"
         android:icon="@drawable/ic_sleep_timer"
         android:orderInCategory="0"
@@ -81,11 +88,6 @@
         android:id="@+id/action_go_to_lyrics"
         android:orderInCategory="11"
         android:title="@string/action_go_to_lyrics" />
-    <item
-        android:id="@+id/action_equalizer"
-        android:orderInCategory="13"
-        android:title="@string/equalizer"
-        app:showAsAction="never" />
     <item
         android:id="@+id/action_delete_from_device"
         android:orderInCategory="14"

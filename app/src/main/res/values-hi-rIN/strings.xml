@@ -3,7 +3,7 @@
     <string name="about_album_label">%s के बारे में</string>
     <string name="about_settings_summary">टीम, सामाजिक लिंक</string>
     <string name="accent_color">एक्सेंट रंग</string>
-    <string name="accent_color_desc">The theme accent color, defaults to purple</string>
+    <string name="accent_color_desc">The theme accent color, defaults to green</string>
     <string name="action_about">जानकारी</string>
     <string name="action_add_to_blacklist">कालीसूची में जोड़ें</string>
     <string name="action_add_to_favorites">पसंदीदा में जोड़े</string>

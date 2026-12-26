@@ -16,20 +16,21 @@ This repository is published strictly to share the source code under a free lice
 
 ## ✨ Key Differences from Metro
 
-- Audio Engine & 32-bit Float Pipeline: Migrated to Media3 ExoPlayer with a 32-bit Float PCM path and direct AudioFlinger output (`00000005`) to preserve dynamic range and processing precision.
+- **Audio Engine & 32-bit Float Pipeline:** Migrated to Media3 ExoPlayer with a 32-bit Float PCM audio path (`ENCODING_PCM_FLOAT`) and `DynamicsProcessing` DSP chain to preserve dynamic range and processing precision.
 
-- 10-Band Graphic Equalizer: `31 Hz – 16 kHz` bands (`±15.0 dB` range) with quick presets (Flat, Bass Boost, Rock, Pop, Vocal, Treble).
+- **10-Band Precision Graphic Equalizer:** `31 Hz – 16 kHz` bands (`±15.0 dB` range in `0.1 dB` steps) with 6 built-in presets (*Flat*, *Bass Boost*, *Rock*, *Pop*, *Vocal*, *Treble*) plus **2 persistent user slots (*Custom 1* & *Custom 2*)** with tap-to-load and long-press-to-save support.
 
-- 4-Band Multi-Band Compressor (MBC): Tuned across sub-bass (`≤120 Hz`), low-mids (`120–800 Hz`), vocal presence (`800–4500 Hz`) and air/treble (`4500–20000 Hz`) for fullness and clarity without muddiness.
+- **Smart Auto Pre-Amp & Manual Headroom (`-12.0 dB` to `0.0 dB`):** Automatically attenuates input gain based on peak boosts and adjacent band overlap to prevent limiter pumping, with seamless manual override.
 
-- Master Anti-Clipping Limiter: Fast-attack limiter set at `-0.8 dB` to prevent digital clipping on dynamic peaks and Bluetooth codecs.
+- **Toggleable Dynamic Punch (4-Band MBC + Master Limiter):** Combines a 4-band Multi-Band Compressor (`≤120 Hz`, `120–800 Hz`, `800–4500 Hz`, `4500–20000 Hz`) with a `-0.8 dB` True-Peak anti-clipping limiter. Includes a dedicated switch to bypass compression for pure, surgical EQ work.
 
-- Adjustable Loudness Enhancer: Dedicated real-time slider (`+0.0 dB` to `+10.0 dB` in `0.1 dB` steps) synchronized with the equalizer state.
+- **Clip-Free Integrated Loudness (`+0.0 dB` to `+10.0 dB`):** Processed inside the unified `DynamicsProcessing` graph prior to the master limiter ceiling (`0.1 dB` steps) to boost perceived loudness without digital clipping.
 
-- Custom Refinements: Personal adjustments focused on Android Auto integration.
+- **Quick Now Playing EQ Shortcut:** Direct equalizer icon in the *Now Playing* toolbar.
 
-- Independent Identity: Separate package ID (com.hellforob.musicortem) and name (Music Ortem) to coexist cleanly alongside the original app.
+- **Custom Identity:** Independent package ID allows maintaining Metro installed alongside Music Ortem.
 
+- **Enhanced Android Auto Experience:** Improved Android Auto integration and playback reliability.
 
 ## 📦 Inherited Base Features
 

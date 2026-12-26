@@ -1,6 +1,8 @@
 package code.name.monkey.retromusic.service
 
 import android.app.Dialog
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
@@ -9,7 +11,10 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.fragment.app.DialogFragment
+import code.name.monkey.appthemehelper.ThemeStore
+import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import java.util.Locale
@@ -29,23 +34,51 @@ class OrtemEqualizerDialog : DialogFragment() {
         val eqManager = OrtemEqualizerManager.getInstance(ctx)
         val density = resources.displayMetrics.density
         val pad = (16 * density).toInt()
+        val accentColor = ThemeStore.accentColor(ctx)
+
+        val switchThumbTint = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(Color.BLACK, Color.LTGRAY)
+        )
+        val switchTrackTint = ColorStateList(
+            arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(accentColor, Color.DKGRAY)
+        )
 
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
         }
 
+        // Dynamic Punch (MBC + Limiter) switch
+        val switchDynamicPunch = MaterialSwitch(ctx).apply {
+            text = "Dynamic Punch (MBC + Limiter)"
+            isChecked = eqManager.isDynamicPunchEnabled
+            isEnabled = eqManager.isEnabled
+            thumbTintList = switchThumbTint
+            trackTintList = switchTrackTint
+            setPadding(0, (4 * density).toInt(), 0, 0)
+            setOnCheckedChangeListener { _, isChecked ->
+                eqManager.isDynamicPunchEnabled = isChecked
+            }
+        }
+
         // Enable / Disable switch
         val switchEnable = MaterialSwitch(ctx).apply {
             text = "Enable Equalizer (32-bit Float)"
             isChecked = eqManager.isEnabled
+            thumbTintList = switchThumbTint
+            trackTintList = switchTrackTint
             setOnCheckedChangeListener { _, isChecked ->
                 eqManager.isEnabled = isChecked
+                switchDynamicPunch.isEnabled = isChecked
             }
         }
-        root.addView(switchEnable)
 
-        // Loudness Enhancer slider (0 mB to 1000 mB -> 0.0 dB to +10.0 dB)
+        root.addView(switchEnable)
+        root.addView(switchDynamicPunch)
+
+        // Loudness slider (0.0 dB to +10.0 dB -> protegido por el Limiter interno)
         val loudnessRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -54,7 +87,7 @@ class OrtemEqualizerDialog : DialogFragment() {
 
         val loudnessLabel = TextView(ctx).apply {
             text = "Loudness"
-            width = (68 * density).toInt()
+            width = (92 * density).toInt()
         }
 
         val initialLoudnessMb = eqManager.loudnessGainMb
@@ -65,8 +98,10 @@ class OrtemEqualizerDialog : DialogFragment() {
         }
 
         val loudnessSeekBar = SeekBar(ctx).apply {
-            max = 100 // 0 to 100 -> 0.0 dB to +10.0 dB (step 0.1 dB = 10 mB)
+            max = 100
             progress = initialLoudnessMb / 10
+            progressTintList = ColorStateList.valueOf(accentColor)
+            thumbTintList = ColorStateList.valueOf(accentColor)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -86,10 +121,56 @@ class OrtemEqualizerDialog : DialogFragment() {
         loudnessRow.addView(loudnessValLabel)
         root.addView(loudnessRow)
 
+        // Pre-Amp slider (-12.0 dB to 0.0 dB) con indicador visual (Auto)
+        val preAmpRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, (4 * density).toInt(), 0, (8 * density).toInt())
+        }
+
+        val preAmpLabel = TextView(ctx).apply {
+            text = if (eqManager.isAutoPreAmpEnabled) "Pre-Amp (Auto)" else "Pre-Amp"
+            width = (92 * density).toInt()
+            textSize = 13f
+        }
+
+        val initialPreAmp = eqManager.preAmpDb
+        val preAmpValLabel = TextView(ctx).apply {
+            text = String.format(Locale.US, "%.1f dB", initialPreAmp)
+            width = (68 * density).toInt()
+            gravity = Gravity.END
+        }
+
+        val preAmpSeekBar = SeekBar(ctx).apply {
+            max = 120
+            progress = ((initialPreAmp + 12f) * 10f).toInt()
+            progressTintList = ColorStateList.valueOf(accentColor)
+            thumbTintList = ColorStateList.valueOf(accentColor)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser) {
+                        eqManager.isAutoPreAmpEnabled = false
+                        preAmpLabel.text = "Pre-Amp"
+                        val db = (progress - 120) / 10f
+                        eqManager.preAmpDb = db
+                        preAmpValLabel.text = String.format(Locale.US, "%.1f dB", db)
+                    }
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
+        }
+
+        preAmpRow.addView(preAmpLabel)
+        preAmpRow.addView(preAmpSeekBar)
+        preAmpRow.addView(preAmpValLabel)
+        root.addView(preAmpRow)
+
         val seekBars = mutableListOf<SeekBar>()
         val valueLabels = mutableListOf<TextView>()
 
-        // Quick Presets (31, 62, 125, 250, 500, 1k, 2k, 4k, 8k, 16k Hz)
+        // Quick Presets + Custom User Slots
         val presets = linkedMapOf(
             "Flat" to floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f),
             "Bass Boost" to floatArrayOf(5.5f, 4.5f, 3.0f, 1.0f, 0f, 0f, 0f, 0f, 0f, 0f),
@@ -107,37 +188,82 @@ class OrtemEqualizerDialog : DialogFragment() {
             orientation = LinearLayout.HORIZONTAL
         }
 
-        for ((name, gains) in presets) {
-            val btn = com.google.android.material.button.MaterialButton(
+        fun applyGainsToUi(gains: FloatArray) {
+            if (!switchEnable.isChecked) {
+                switchEnable.isChecked = true
+            }
+            eqManager.isAutoPreAmpEnabled = true
+            preAmpLabel.text = "Pre-Amp (Auto)"
+            for (i in gains.indices) {
+                eqManager.setBandGain(i, gains[i])
+                if (i < seekBars.size) {
+                    seekBars[i].progress = ((gains[i] + 15f) * 10f).toInt()
+                    valueLabels[i].text = String.format(Locale.US, "%+.1f dB", gains[i])
+                }
+            }
+            val autoDb = eqManager.recalculateAutoPreAmp()
+            preAmpSeekBar.progress = ((autoDb + 12f) * 10f).toInt()
+            preAmpValLabel.text = String.format(Locale.US, "%.1f dB", autoDb)
+        }
+
+        // Botones Custom 1 y Custom 2 (Tap = cargar, Long-press = guardar)
+        for (slot in 1..2) {
+            val customBtn = MaterialButton(
                 ctx,
                 null,
                 com.google.android.material.R.attr.materialButtonOutlinedStyle
             ).apply {
-                text = name
-                setTextColor(android.graphics.Color.WHITE)
-                setBackgroundColor(android.graphics.Color.parseColor("#1E1E1E"))
-                strokeColor = android.content.res.ColorStateList.valueOf(
-                    android.graphics.Color.parseColor("#888888")
-                )
+                text = if (eqManager.hasCustomPreset(slot)) "Custom $slot ★" else "Custom $slot"
+                setTextColor(accentColor)
+                setBackgroundColor(Color.parseColor("#18241E"))
+                strokeColor = ColorStateList.valueOf(accentColor)
                 strokeWidth = (1 * density).toInt()
-                val lp = LinearLayout.LayoutParams(
+                layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
                     marginEnd = (6 * density).toInt()
                 }
-                layoutParams = lp
                 setOnClickListener {
-                    if (!switchEnable.isChecked) {
-                        switchEnable.isChecked = true
+                    if (!eqManager.hasCustomPreset(slot)) {
+                        Toast.makeText(ctx, "Hold button to save current EQ to Custom $slot", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val savedGains = eqManager.loadCustomPreset(slot)
+                        loudnessSeekBar.progress = eqManager.loudnessGainMb / 10
+                        loudnessValLabel.text = String.format(Locale.US, "+%.1f dB", eqManager.loudnessGainMb / 100f)
+                        applyGainsToUi(savedGains)
                     }
-                    for (i in gains.indices) {
-                        eqManager.setBandGain(i, gains[i])
-                        if (i < seekBars.size) {
-                            seekBars[i].progress = ((gains[i] + 15f) * 10f).toInt()
-                            valueLabels[i].text = String.format(Locale.US, "%+.1f dB", gains[i])
-                        }
-                    }
+                }
+                setOnLongClickListener {
+                    eqManager.saveCustomPreset(slot)
+                    text = "Custom $slot ★"
+                    Toast.makeText(ctx, "Saved to Custom $slot", Toast.LENGTH_SHORT).show()
+                    true
+                }
+            }
+            presetRow.addView(customBtn)
+        }
+
+        // Botones de presets estándar
+        for ((name, gains) in presets) {
+            val btn = MaterialButton(
+                ctx,
+                null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle
+            ).apply {
+                text = name
+                setTextColor(Color.WHITE)
+                setBackgroundColor(Color.parseColor("#1E1E1E"))
+                strokeColor = ColorStateList.valueOf(Color.parseColor("#888888"))
+                strokeWidth = (1 * density).toInt()
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginEnd = (6 * density).toInt()
+                }
+                setOnClickListener {
+                    applyGainsToUi(gains)
                 }
             }
             presetRow.addView(btn)
@@ -168,6 +294,8 @@ class OrtemEqualizerDialog : DialogFragment() {
             val seekBar = SeekBar(ctx).apply {
                 max = 300
                 progress = ((currentGain + 15f) * 10f).toInt()
+                progressTintList = ColorStateList.valueOf(accentColor)
+                thumbTintList = ColorStateList.valueOf(accentColor)
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -175,6 +303,12 @@ class OrtemEqualizerDialog : DialogFragment() {
                             val db = (progress - 150) / 10f
                             eqManager.setBandGain(i, db)
                             valLabel.text = String.format(Locale.US, "%+.1f dB", db)
+                            if (eqManager.isAutoPreAmpEnabled) {
+                                preAmpLabel.text = "Pre-Amp (Auto)"
+                                val autoDb = eqManager.preAmpDb
+                                preAmpSeekBar.progress = ((autoDb + 12f) * 10f).toInt()
+                                preAmpValLabel.text = String.format(Locale.US, "%.1f dB", autoDb)
+                            }
                         }
                     }
                     override fun onStartTrackingTouch(sb: SeekBar?) {}
@@ -203,17 +337,24 @@ class OrtemEqualizerDialog : DialogFragment() {
             .create()
             .apply {
                 setOnShowListener {
-                    getButton(Dialog.BUTTON_NEUTRAL).setOnClickListener {
-                        eqManager.resetAll()
-                        loudnessSeekBar.progress = 0
-                        loudnessValLabel.text = "+0.0 dB"
-                        for (i in seekBars.indices) {
-                            seekBars[i].progress = 150
-                            valueLabels[i].text = "+0.0 dB"
+                    getButton(Dialog.BUTTON_POSITIVE).setTextColor(accentColor)
+                    getButton(Dialog.BUTTON_NEUTRAL).apply {
+                        setTextColor(accentColor)
+                        setOnClickListener {
+                            eqManager.resetAll()
+                            switchDynamicPunch.isChecked = true
+                            preAmpLabel.text = "Pre-Amp (Auto)"
+                            loudnessSeekBar.progress = 0
+                            loudnessValLabel.text = "+0.0 dB"
+                            preAmpSeekBar.progress = 120
+                            preAmpValLabel.text = "0.0 dB"
+                            for (i in seekBars.indices) {
+                                seekBars[i].progress = 150
+                                valueLabels[i].text = "+0.0 dB"
+                            }
                         }
                     }
                 }
             }
     }
 }
-

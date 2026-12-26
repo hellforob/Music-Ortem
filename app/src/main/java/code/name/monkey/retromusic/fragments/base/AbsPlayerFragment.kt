@@ -21,6 +21,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.drawable.AnimatedVectorDrawable
 import android.media.MediaMetadataRetriever
+import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.view.GestureDetector
@@ -36,20 +37,16 @@ import androidx.lifecycle.lifecycleScope
 import androidx.navigation.findNavController
 import androidx.navigation.navOptions
 import androidx.viewpager.widget.ViewPager
+import code.name.monkey.appthemehelper.ThemeStore
 import code.name.monkey.appthemehelper.util.VersionUtils
 import code.name.monkey.retromusic.EXTRA_ALBUM_ID
 import code.name.monkey.retromusic.EXTRA_ARTIST_ID
-import code.name.monkey.retromusic.extensions.hide
 import code.name.monkey.retromusic.R
 import code.name.monkey.retromusic.activities.MainActivity
 import code.name.monkey.retromusic.activities.tageditor.AbsTagEditorActivity
 import code.name.monkey.retromusic.activities.tageditor.SongTagEditorActivity
 import code.name.monkey.retromusic.db.PlaylistEntity
 import code.name.monkey.retromusic.db.toSongEntity
-import code.name.monkey.retromusic.dialogs.*
-import code.name.monkey.retromusic.extensions.getTintedDrawable
-import code.name.monkey.retromusic.extensions.showToast
-import code.name.monkey.retromusic.extensions.whichFragment
 import code.name.monkey.retromusic.dialogs.*
 import code.name.monkey.retromusic.extensions.*
 import code.name.monkey.retromusic.fragments.LibraryViewModel
@@ -62,6 +59,7 @@ import code.name.monkey.retromusic.model.Song
 import code.name.monkey.retromusic.repository.RealRepository
 import code.name.monkey.retromusic.service.MusicService
 import code.name.monkey.retromusic.service.OrtemEqualizerDialog
+import code.name.monkey.retromusic.service.OrtemEqualizerManager
 import code.name.monkey.retromusic.util.NavigationUtil
 import code.name.monkey.retromusic.util.PreferenceUtil
 import code.name.monkey.retromusic.util.RingtoneManager
@@ -89,6 +87,13 @@ abstract class AbsPlayerFragment(@LayoutRes layout: Int) : AbsMusicServiceFragme
     ): Boolean {
         val song = MusicPlayerRemote.currentSong
         when (item.itemId) {
+            R.id.action_ortem_equalizer -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    OrtemEqualizerDialog().show(childFragmentManager, "ORTEM_EQ")
+                }
+                return true
+            }
+
             R.id.action_playback_speed -> {
                 PlaybackSpeedDialog.newInstance().show(childFragmentManager, "PLAYBACK_SETTINGS")
                 return true
@@ -195,11 +200,6 @@ abstract class AbsPlayerFragment(@LayoutRes layout: Int) : AbsMusicServiceFragme
                 return true
             }
 
-            R.id.action_equalizer -> {
-                OrtemEqualizerDialog().show(parentFragmentManager, "ORTEM_EQ")
-                return true
-            }
-
             R.id.action_sleep_timer -> {
                 SleepTimerDialog().show(parentFragmentManager, "SLEEP_TIMER")
                 return true
@@ -237,6 +237,20 @@ abstract class AbsPlayerFragment(@LayoutRes layout: Int) : AbsMusicServiceFragme
         return false
     }
 
+    private fun updateOrtemEqMenuIcon() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return
+        val menuItem = playerToolbar()?.menu?.findItem(R.id.action_ortem_equalizer) ?: return
+        val eqManager = OrtemEqualizerManager.getInstance(requireContext())
+
+        val iconColor = if (eqManager.isEnabled) {
+            ThemeStore.accentColor(requireContext())
+        } else {
+            toolbarIconColor()
+        }
+
+        menuItem.icon = requireContext().getTintedDrawable(R.drawable.ic_equalizer, iconColor)
+    }
+
     private fun showLyricsIcon(item: MenuItem) {
         val icon =
             if (PreferenceUtil.showLyrics) R.drawable.ic_lyrics else R.drawable.ic_lyrics_outline
@@ -258,10 +272,12 @@ abstract class AbsPlayerFragment(@LayoutRes layout: Int) : AbsMusicServiceFragme
 
     override fun onServiceConnected() {
         updateIsFavorite()
+        updateOrtemEqMenuIcon()
     }
 
     override fun onPlayingMetaChanged() {
         updateIsFavorite()
+        updateOrtemEqMenuIcon()
     }
 
     override fun onFavoriteStateChanged() {
@@ -350,6 +366,20 @@ abstract class AbsPlayerFragment(@LayoutRes layout: Int) : AbsMusicServiceFragme
                 showLyricsIcon(this)
             }
         }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            updateOrtemEqMenuIcon()
+            OrtemEqualizerManager.getInstance(requireContext()).onEqStateChangedListener = {
+                updateOrtemEqMenuIcon()
+            }
+        }
+    }
+
+    override fun onDestroyView() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            OrtemEqualizerManager.getInstance(requireContext()).onEqStateChangedListener = null
+        }
+        super.onDestroyView()
     }
 
     override fun onStart() {
@@ -464,3 +494,4 @@ fun goToLyrics(activity: Activity) {
         )
     }
 }
+

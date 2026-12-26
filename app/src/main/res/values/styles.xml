@@ -217,9 +217,9 @@
     </style>
 
     <style name="CarTheme" parent="Theme.AppCompat.Light.NoActionBar">
-        <item name="colorPrimaryDark">@color/md_deep_purple_700</item>
-        <item name="colorAccent">@color/md_deep_purple_A400</item>
-        <item name="colorPrimary">@color/md_deep_purple_500</item>
+        <item name="colorPrimaryDark">@color/ortem_primary_dark</item>
+        <item name="colorAccent">@color/ortem_accent</item>
+        <item name="colorPrimary">@color/ortem_primary</item>
     </style>
 
     <style name="Theme.RetroMusic.Dialog" parent="Theme.Material3.DayNight.Dialog">
