@@ -1,11 +1,13 @@
-# Music-Ortem
+# Metrortem
+
+🌐 **Language / Idioma:** **English** | [Español](README.es.md)
 
 **Important Notice: This project is a personal, enhanced fork of Metro (created by MuntashirAkon, based on RetroMusicPlayer).**
 
 
 ## About This Fork
 
-Music-Ortem was built for a personal goal: achieving high-precision audio playback on top of a 100% libre, offline, and modifiable open-source base.
+Metrortem was built for a personal goal: achieving high-precision audio playback on top of a 100% libre, offline, and modifiable open-source base.
 All credit for the core architecture, design, features, and baseline settings belongs to Metro and its original authors. Without their foundational work, this fork would not exist.
 
 
@@ -22,15 +24,15 @@ This repository is published strictly to share the source code under a free lice
 
 - **Smart Auto Pre-Amp & Manual Headroom (`-12.0 dB` to `0.0 dB`):** Automatically attenuates input gain based on peak boosts and adjacent band overlap to prevent limiter pumping, with seamless manual override.
 
-- **Toggleable Dynamic Punch (4-Band MBC + Master Limiter):** Combines a 4-band Multi-Band Compressor (`≤120 Hz`, `120–800 Hz`, `800–4500 Hz`, `4500–20000 Hz`) with a `-0.8 dB` True-Peak anti-clipping limiter. Includes a dedicated switch to bypass compression for pure, surgical EQ work.
+- **Toggleable Dynamic Punch (4-Band MBC + Master Limiter):** Combines a 4-band Multi-Band Compressor (`≤120 Hz`, `120–800 Hz`, `800–4500 Hz`, `4500–20000 Hz`) with a `-0.8 dB` True-Peak anti-clipping limiter. Includes a dedicated switch to bypass compression for pure EQ work.
 
-- **Clip-Free Integrated Loudness (`+0.0 dB` to `+10.0 dB`):** Processed inside the unified `DynamicsProcessing` graph prior to the master limiter ceiling (`0.1 dB` steps) to boost perceived loudness without digital clipping.
+- **Clip-Free Integrated Loudness (`+0.0 dB` to `+10.0 dB`):** Processed inside the unified `DynamicsProcessing` graph prior to the master limiter ceiling to boost perceived loudness without digital clipping.
 
-- **Quick Now Playing EQ Shortcut:** Direct equalizer icon in the *Now Playing* toolbar.
+- **Quick Now Playing EQ Shortcut:** Direct equalizer icon in the now playing button toolbar.
 
-- **Custom Identity:** Independent package ID allows maintaining Metro installed alongside Music Ortem.
+- **Custom Identity:** Independent package ID allows maintaining Metro installed alongside Metrortem.
 
-- **Enhanced Android Auto Experience:** Improved Android Auto integration and playback reliability.
+- **Enhanced Android Auto Experience:** Improved Android Auto integration and playback usability.
 
 ## 📦 Inherited Base Features
 
@@ -45,7 +47,7 @@ All core features from Metro remain intact, including:
 
 ## 🗂 License
 
-Music-Ortem is released under the GNU General Public License v3.0 (GPLv3), available in LICENSE.md.
+Metrortem is released under the GNU General Public License v3.0 (GPLv3), available in LICENSE.md.
 
 
-**Please note: Music-Ortem is strictly an offline local music player. It does not support music downloading or online music streaming.**
+**Please note: Metrortem is strictly an offline local music player. It does not support music downloading or online music streaming.**

@@ -1,4 +1,4 @@
-name: Compilar APK Music-Ortem
+name: Compilar APK Metrortem
 
 on:
   push:
@@ -27,5 +27,5 @@ jobs:
       - name: Guardar APK para descargar
         uses: actions/upload-artifact@v4
         with:
-          name: Music-Ortem-debug-apk
+          name: Metrortem-debug-apk
           path: app/build/outputs/apk/**/*.apk

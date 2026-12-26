@@ -14,7 +14,7 @@ android {
 
         vectorDrawables.useSupportLibrary = true
 
-        applicationId 'com.hellforob.musicortem'
+        applicationId 'com.hellforob.metrortem'
         versionCode 1
         versionName '1.0'
 

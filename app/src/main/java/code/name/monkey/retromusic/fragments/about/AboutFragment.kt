@@ -60,7 +60,7 @@ class AboutFragment : Fragment(R.layout.fragment_about), View.OnClickListener {
 
     override fun onClick(view: View) {
         when (view.id) {
-            R.id.forkInfo -> openUrl("https://github.com/hellforob/Music-Ortem")
+            R.id.forkInfo -> openUrl("https://github.com/hellforob/Metrortem")
             R.id.faqLink -> openUrl(Constants.FAQ_LINK)
             R.id.appGithub -> openUrl(Constants.GITHUB_PROJECT)
             R.id.appTranslation -> openUrl(Constants.TRANSLATE)
